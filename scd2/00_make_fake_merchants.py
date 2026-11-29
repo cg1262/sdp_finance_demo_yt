@@ -19,17 +19,20 @@
 
 # COMMAND ----------
 
+# The environment is added to each catalog name: bronze_dev, silver_dev, gold_dev
+dbutils.widgets.text("environment", "dev")
 dbutils.widgets.text("bronze_catalog", "bronze")
 dbutils.widgets.text("schema", "card_demo")
 dbutils.widgets.text("batch", "1")
 
+environment = dbutils.widgets.get("environment")
 bronze_catalog = dbutils.widgets.get("bronze_catalog")
 schema = dbutils.widgets.get("schema")
 batch = int(dbutils.widgets.get("batch"))
 
-spark.sql(f"CREATE SCHEMA IF NOT EXISTS {bronze_catalog}.{schema}")
-spark.sql(f"CREATE VOLUME IF NOT EXISTS {bronze_catalog}.{schema}.raw")
-landing = f"/Volumes/{bronze_catalog}/{schema}/raw/merchants"
+spark.sql(f"CREATE SCHEMA IF NOT EXISTS {bronze_catalog}_{environment}.{schema}")
+spark.sql(f"CREATE VOLUME IF NOT EXISTS {bronze_catalog}_{environment}.{schema}.raw")
+landing = f"/Volumes/{bronze_catalog}_{environment}/{schema}/raw/merchants"
 print("Landing files in:", landing)
 
 # COMMAND ----------

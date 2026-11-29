@@ -2,8 +2,8 @@
 # Python version of 01_pipeline_card_quality.sql. Same tables, same rules.
 # Use one or the other in a pipeline, not both.
 #
-# Pipeline settings: serverless on. Optional configuration key source_path if you
-# landed the files somewhere other than the default below.
+# Pipeline settings: serverless on. Optional configuration keys: environment (default
+# dev), and source_path if you landed the files somewhere other than the default below.
 #
 # Columns the pipeline adds itself start with two underscores (__source_file,
 # __ingested_at) so nobody mistakes them for fields the card network sent.
@@ -11,13 +11,17 @@
 from pyspark import pipelines as dp
 from pyspark.sql import functions as F
 
+# The environment picks the catalogs: bronze_dev, silver_dev, gold_dev. It must match the
+# environment widget in the step 0 notebook. Set the configuration key to change it.
+environment = spark.conf.get("environment", "dev")
+
 source_path = spark.conf.get(
-    "source_path", "/Volumes/bronze/card_demo/raw/card_transactions"
+    "source_path", f"/Volumes/bronze_{environment}/card_demo/raw/card_transactions"
 )
 
 
 @dp.table(
-    name="bronze.card_demo.card_transactions_bronze",
+    name=f"bronze_{environment}.card_demo.card_transactions_bronze",
     comment="Raw card transactions exactly as they arrived",
 )
 def card_transactions_bronze():
@@ -49,14 +53,14 @@ HARD_RULES = {
 
 
 @dp.table(
-    name="silver.card_demo.card_transactions_silver",
+    name=f"silver_{environment}.card_demo.card_transactions_silver",
     comment="Card transactions that passed the hard rules",
 )
 @dp.expect_all_or_drop(HARD_RULES)
 @dp.expect("transaction_not_in_future", "transaction_at <= current_timestamp()")
 def card_transactions_silver():
     return (
-        spark.readStream.table("bronze.card_demo.card_transactions_bronze")
+        spark.readStream.table(f"bronze_{environment}.card_demo.card_transactions_bronze")
         .select(
             "transaction_id", "parent_transaction_id", "account_id",
             "merchant_id", "merchant_name", "mcc", "merchant_category",
@@ -73,7 +77,7 @@ QUARANTINE_FILTER = "NOT ({})".format(
 
 
 @dp.table(
-    name="silver.card_demo.card_transactions_quarantine",
+    name=f"silver_{environment}.card_demo.card_transactions_quarantine",
     comment="Transactions that broke a hard rule, with the reason",
 )
 def card_transactions_quarantine():
@@ -82,21 +86,21 @@ def card_transactions_quarantine():
         for name, rule in HARD_RULES.items()
     ]
     return (
-        spark.readStream.table("bronze.card_demo.card_transactions_bronze")
+        spark.readStream.table(f"bronze_{environment}.card_demo.card_transactions_bronze")
         .where(QUARANTINE_FILTER)
         .withColumn("failed_rules", F.concat_ws(", ", *reasons))
     )
 
 
 @dp.materialized_view(
-    name="gold.card_demo.category_monthly_sales",
+    name=f"gold_{environment}.card_demo.category_monthly_sales",
     comment="Charges, refunds and net sales by merchant category and month",
 )
 def category_monthly_sales():
     is_charge = F.col("transaction_type") == "charge"
     is_refund = F.col("transaction_type") == "refund"
     return (
-        spark.read.table("silver.card_demo.card_transactions_silver")
+        spark.read.table(f"silver_{environment}.card_demo.card_transactions_silver")
         .withColumn("transaction_month",
                     F.to_date(F.date_trunc("MONTH", "transaction_at")))
         .groupBy("merchant_category", "transaction_month")
@@ -111,13 +115,13 @@ def category_monthly_sales():
 
 
 @dp.materialized_view(
-    name="gold.card_demo.check_one_row_per_transaction",
+    name=f"gold_{environment}.card_demo.check_one_row_per_transaction",
     private=True,
 )
 @dp.expect("one_row_per_transaction", "duplicate_keys = 0")
 def check_one_row_per_transaction():
     return (
-        spark.read.table("silver.card_demo.card_transactions_silver")
+        spark.read.table(f"silver_{environment}.card_demo.card_transactions_silver")
         .groupBy("transaction_id")
         .agg(F.count("*").alias("copies"))
         .where("copies > 1")
@@ -126,7 +130,7 @@ def check_one_row_per_transaction():
 
 
 @dp.materialized_view(
-    name="gold.card_demo.check_nothing_lost",
+    name=f"gold_{environment}.card_demo.check_nothing_lost",
     private=True,
 )
 @dp.expect_or_fail("bronze_equals_silver_plus_quarantine",
@@ -138,8 +142,8 @@ def check_nothing_lost():
         return spark.read.table(table).agg(F.count("*").alias(alias))
 
     return (
-        row_count("bronze.card_demo.card_transactions_bronze", "bronze_rows")
-        .crossJoin(row_count("silver.card_demo.card_transactions_silver", "silver_rows"))
-        .crossJoin(row_count("silver.card_demo.card_transactions_quarantine",
+        row_count(f"bronze_{environment}.card_demo.card_transactions_bronze", "bronze_rows")
+        .crossJoin(row_count(f"silver_{environment}.card_demo.card_transactions_silver", "silver_rows"))
+        .crossJoin(row_count(f"silver_{environment}.card_demo.card_transactions_quarantine",
                              "quarantine_rows"))
     )

@@ -13,8 +13,9 @@ Type 2 (SCD2) keeps both by adding a new row for each change instead of overwrit
    merchants. Later run with `batch = 2` to land only the changes: one rename, one category
    change, one closure, one phone number change and one new merchant.
 2. `01_pipeline_merchant_scd2.sql`: pipeline source file (serverless). Builds bronze, the
-   history table `silver.card_demo.dim_merchant_history` with
-   `AUTO CDC ... STORED AS SCD TYPE 2`, and two gold views.
+   history table `silver_dev.card_demo.dim_merchant_history` with
+   `AUTO CDC ... STORED AS SCD TYPE 2`, and two gold views. Set the pipeline configuration
+   key `environment` to `dev` (see the main README).
 3. `01_pipeline_merchant_scd2_python.py`: the same pipeline in Python. Use this or the SQL
    file, not both.
 4. `02_transactions_with_merchant_as_of.sql`: optional. Joins the card transactions from the
@@ -59,17 +60,19 @@ In the as of join, two June 2026 charges at Velvet Petals come back with
 
 ## Querying it
 
+The queries below use the default `dev` environment.
+
 Today's version of every merchant (or just read `dim_merchant_current`):
 
 ```sql
-SELECT * FROM silver.card_demo.dim_merchant_history WHERE __END_AT IS NULL;
+SELECT * FROM silver_dev.card_demo.dim_merchant_history WHERE __END_AT IS NULL;
 ```
 
 Every version of one merchant:
 
 ```sql
 SELECT merchant_name, mcc, merchant_category, closed_date, __START_AT, __END_AT
-FROM silver.card_demo.dim_merchant_history
+FROM silver_dev.card_demo.dim_merchant_history
 WHERE merchant_id = 'MER-1003'
 ORDER BY __START_AT;
 ```
@@ -78,7 +81,7 @@ What merchants looked like at a given time (start included, end not included):
 
 ```sql
 SELECT *
-FROM silver.card_demo.dim_merchant_history
+FROM silver_dev.card_demo.dim_merchant_history
 WHERE __START_AT <= TIMESTAMP'2026-03-01'
   AND (__END_AT > TIMESTAMP'2026-03-01' OR __END_AT IS NULL);
 ```

@@ -4,19 +4,24 @@
 #
 # Setup in the pipeline settings:
 #   * Serverless on
-#   * Optional configuration key merchants_path if you landed the files somewhere else
+#   * Optional configuration keys: environment (default dev), and merchants_path if you
+#     landed the files somewhere else
 
 from pyspark import pipelines as dp
 from pyspark.sql import functions as F
 
+# The environment picks the catalogs: bronze_dev, silver_dev, gold_dev. It must match the
+# environment widget in the step 0 notebook. Set the configuration key to change it.
+environment = spark.conf.get("environment", "dev")
+
 merchants_path = spark.conf.get(
-    "merchants_path", "/Volumes/bronze/card_demo/raw/merchants"
+    "merchants_path", f"/Volumes/bronze_{environment}/card_demo/raw/merchants"
 )
 
 
 # Bronze: merchant records exactly as they arrived
 @dp.table(
-    name="bronze.card_demo.merchants_bronze",
+    name=f"bronze_{environment}.card_demo.merchants_bronze",
     comment="Raw merchant feed records exactly as they arrived",
 )
 def merchants_bronze():
@@ -40,7 +45,7 @@ def merchants_bronze():
 @dp.temporary_view(name="merchant_changes")
 def merchant_changes():
     return (
-        spark.readStream.table("bronze.card_demo.merchants_bronze")
+        spark.readStream.table(f"bronze_{environment}.card_demo.merchants_bronze")
         .where("merchant_id IS NOT NULL")
         .select(
             "merchant_id",
@@ -58,12 +63,12 @@ def merchant_changes():
 
 # Silver: the history table, filled by AUTO CDC
 dp.create_streaming_table(
-    name="silver.card_demo.dim_merchant_history",
+    name=f"silver_{environment}.card_demo.dim_merchant_history",
     comment="Every version of every merchant. Current version has __END_AT IS NULL",
 )
 
 dp.create_auto_cdc_flow(
-    target="silver.card_demo.dim_merchant_history",
+    target=f"silver_{environment}.card_demo.dim_merchant_history",
     source="merchant_changes",
     keys=["merchant_id"],
     sequence_by="last_updated",
@@ -75,12 +80,12 @@ dp.create_auto_cdc_flow(
 
 # Gold: one row per merchant, as it is today
 @dp.materialized_view(
-    name="gold.card_demo.dim_merchant_current",
+    name=f"gold_{environment}.card_demo.dim_merchant_current",
     comment="One row per merchant with its current name, category and status",
 )
 def dim_merchant_current():
     return (
-        spark.read.table("silver.card_demo.dim_merchant_history")
+        spark.read.table(f"silver_{environment}.card_demo.dim_merchant_history")
         .where("__END_AT IS NULL")
         .select(
             "merchant_id",
@@ -99,11 +104,11 @@ def dim_merchant_current():
 
 # Gold: the full history with effective dates and an is_current flag
 @dp.materialized_view(
-    name="gold.card_demo.dim_merchant_history_flagged",
+    name=f"gold_{environment}.card_demo.dim_merchant_history_flagged",
     comment="Every version of every merchant, with effective dates and an is_current flag",
 )
 def dim_merchant_history_flagged():
-    return spark.read.table("silver.card_demo.dim_merchant_history").select(
+    return spark.read.table(f"silver_{environment}.card_demo.dim_merchant_history").select(
         "merchant_id",
         "merchant_name",
         "mcc",

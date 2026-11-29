@@ -21,16 +21,19 @@
 
 # COMMAND ----------
 
+# The environment is added to each catalog name: bronze_dev, silver_dev, gold_dev
+dbutils.widgets.text("environment", "dev")
 dbutils.widgets.text("bronze_catalog", "bronze")
 dbutils.widgets.text("silver_catalog", "silver")
 dbutils.widgets.text("schema", "card_demo")
+environment = dbutils.widgets.get("environment")
 bronze_catalog = dbutils.widgets.get("bronze_catalog")
 silver_catalog = dbutils.widgets.get("silver_catalog")
 schema = dbutils.widgets.get("schema")
 
-source_table = f"{bronze_catalog}.{schema}.card_transactions_bronze"
-valid_table = f"{silver_catalog}.{schema}.card_transactions_dqx_valid"
-quarantine_table = f"{silver_catalog}.{schema}.card_transactions_dqx_quarantine"
+source_table = f"{bronze_catalog}_{environment}.{schema}.card_transactions_bronze"
+valid_table = f"{silver_catalog}_{environment}.{schema}.card_transactions_dqx_valid"
+quarantine_table = f"{silver_catalog}_{environment}.{schema}.card_transactions_dqx_quarantine"
 
 # COMMAND ----------
 

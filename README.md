@@ -7,7 +7,8 @@ All data here is made up. Run it on your own workspace, not on production system
 
 ## What it shows
 
-- Bronze, silver and gold as three catalogs (`bronze`, `silver`, `gold`), one schema `card_demo`
+- Bronze, silver and gold as three catalogs with an environment on the end (`bronze_dev`,
+  `silver_dev`, `gold_dev`), one schema `card_demo`
 - Auto Loader landing raw JSON into a bronze streaming table
 - Row rules on silver: four that drop the row and one that only warns
 - A quarantine table built from the same rules, with the reason each row failed
@@ -31,12 +32,29 @@ because they define the same tables.
 4. `02_dqx_checks.py`: notebook. The same rules written as DQX checks in YAML.
 5. `scd2/`: merchant history. See `scd2/README.md`.
 
+## The environment setting
+
+Every catalog name ends with an environment, so one workspace can hold `bronze_dev`,
+`silver_dev` and `gold_dev` next to test or prod copies. It is `dev` unless you change it,
+and it has to match everywhere:
+
+| Where | How it is set |
+|---|---|
+| The notebooks (`00_`, `02_` and `scd2/00_`) | The `environment` widget, default `dev` |
+| The Python pipeline files | The pipeline configuration key `environment`, default `dev` |
+| The SQL pipeline files | The pipeline configuration key `environment`, which you must set |
+
+SQL has no default for a missing key, so a SQL pipeline needs `environment` = `dev` in its
+configuration before the first run.
+
 ## Run order
 
 1. Run `00_make_fake_card_transactions` with `batch = 1`.
 2. Create a pipeline (serverless) with `01_pipeline_card_quality.sql` or `.py` as its source.
-   You need permission to create schemas in the `bronze`, `silver` and `gold` catalogs, or
-   change the catalog names in the files to ones you own.
+   For the SQL file, add the configuration key `environment` with the value `dev`.
+   The `bronze_dev`, `silver_dev` and `gold_dev` catalogs must already exist and you need
+   permission to create schemas in them, or change the catalog names in the files to ones
+   you own.
 3. Run the pipeline. Check the counts below.
 4. Run `00_make_fake_card_transactions` with `batch = 2`, then run the pipeline again. It reads
    only the new file.
