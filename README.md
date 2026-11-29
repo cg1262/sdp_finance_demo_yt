@@ -42,16 +42,19 @@ and it has to match everywhere:
 |---|---|
 | The notebooks (`00_`, `02_` and `scd2/00_`) | The `environment` widget, default `dev` |
 | The Python pipeline files | The pipeline configuration key `environment`, default `dev` |
-| The SQL pipeline files | The pipeline configuration key `environment`, which you must set |
+| The SQL pipeline files | The pipeline parameter `environment`, which you must set |
 
-SQL has no default for a missing key, so a SQL pipeline needs `environment` = `dev` in its
-configuration before the first run.
+The SQL files read it with the parameter marker `:environment`, so set `environment` = `dev`
+under Parameters in the pipeline settings, not under Configuration. A SQL pipeline with no
+value for it fails at update time. Table names built from the parameter are wrapped in
+`IDENTIFIER()`, for example `IDENTIFIER('bronze_' || :environment || '.card_demo.x')`.
+The older `${environment}` form still runs but shows a deprecation warning.
 
 ## Run order
 
 1. Run `00_make_fake_card_transactions` with `batch = 1`.
 2. Create a pipeline (serverless) with `01_pipeline_card_quality.sql` or `.py` as its source.
-   For the SQL file, add the configuration key `environment` with the value `dev`.
+   For the SQL file, add the pipeline parameter `environment` with the value `dev`.
    The `bronze_dev`, `silver_dev` and `gold_dev` catalogs must already exist and you need
    permission to create schemas in them, or change the catalog names in the files to ones
    you own.

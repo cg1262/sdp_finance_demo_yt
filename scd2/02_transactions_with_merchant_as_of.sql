@@ -1,8 +1,8 @@
 -- Optional: join each card transaction to the merchant AS IT WAS when the card was swiped.
 --
--- This reads silver_${environment}.card_demo.card_transactions_silver from the main demo, so run the main
+-- This reads silver_<environment>.card_demo.card_transactions_silver from the main demo, so run the main
 -- pipeline first. Put this file in the same pipeline as the SCD2 file. It uses the same
--- configuration key environment (dev) as the other SQL files.
+-- pipeline parameter environment (dev) as the other SQL files.
 --
 -- Why it matters: Summit Outfitters moved from Sporting goods to Apparel on Apr 15, 2026.
 -- Joined to the CURRENT merchant, every Summit sale since January counts as Apparel.
@@ -12,7 +12,7 @@
 --
 -- Rule for "as of a time T": __START_AT <= T and (__END_AT > T or __END_AT is null).
 
-CREATE OR REFRESH MATERIALIZED VIEW gold_${environment}.card_demo.transactions_with_merchant_as_of
+CREATE OR REFRESH MATERIALIZED VIEW IDENTIFIER('gold_' || :environment || '.card_demo.transactions_with_merchant_as_of')
 COMMENT 'Card transactions with the merchant name, category and status that applied at the time'
 AS SELECT
   t.transaction_id,
@@ -27,8 +27,8 @@ AS SELECT
   -- a charge after the merchant closed is worth a look (a terminal nobody switched off)
   coalesce(t.transaction_type = 'charge' AND to_date(t.transaction_at) > h.closed_date, false)
     AS charged_after_closure
-FROM silver_${environment}.card_demo.card_transactions_silver t
-LEFT JOIN silver_${environment}.card_demo.dim_merchant_history h
+FROM IDENTIFIER('silver_' || :environment || '.card_demo.card_transactions_silver') t
+LEFT JOIN IDENTIFIER('silver_' || :environment || '.card_demo.dim_merchant_history') h
   ON  t.merchant_id = h.merchant_id
   AND t.transaction_at >= h.__START_AT
   AND (t.transaction_at < h.__END_AT OR h.__END_AT IS NULL);

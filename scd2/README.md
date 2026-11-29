@@ -14,8 +14,8 @@ Type 2 (SCD2) keeps both by adding a new row for each change instead of overwrit
    change, one closure, one phone number change and one new merchant.
 2. `01_pipeline_merchant_scd2.sql`: pipeline source file (serverless). Builds bronze, the
    history table `silver_dev.card_demo.dim_merchant_history` with
-   `AUTO CDC ... STORED AS SCD TYPE 2`, and two gold views. Set the pipeline configuration
-   key `environment` to `dev` (see the main README).
+   `AUTO CDC ... STORED AS SCD TYPE 2`, and two gold views. Set the pipeline parameter
+   `environment` to `dev` (see the main README).
 3. `01_pipeline_merchant_scd2_python.py`: the same pipeline in Python. Use this or the SQL
    file, not both.
 4. `02_transactions_with_merchant_as_of.sql`: optional. Joins the card transactions from the
